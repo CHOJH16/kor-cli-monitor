@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>한국 경기선행지수 (OECD CLI)</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+        onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';"></script>
 <style>
   :root{--up:#e5484d;--down:#3b82f6;--bg:#0f1115;--card:#181b22;--tx:#e8eaed;--mut:#8b929e;}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--tx);
+  body{margin:0 auto;background:var(--bg);color:var(--tx);
        font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-       padding:18px;max-width:1000px;margin:0 auto}
+       padding:18px;max-width:1000px}
   h1{font-size:19px;margin:0 0 4px}
   .sub{color:var(--mut);font-size:12px;margin-bottom:18px}
   .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
@@ -19,6 +20,7 @@
   .val{font-size:23px;font-weight:700}
   .up{color:var(--up)} .down{color:var(--down)}
   .chart{background:var(--card);border-radius:10px;padding:14px;margin-bottom:12px}
+  .chart-msg{color:var(--mut);font-size:12px;text-align:center;padding:24px 0}
   .btns{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
   button{background:var(--card);color:var(--mut);border:1px solid #2a2f3a;
          border-radius:7px;padding:6px 14px;font-size:12px;cursor:pointer}
@@ -48,8 +50,8 @@
   <button data-n="0">전체</button>
 </div>
 
-<div class="chart"><canvas id="line" height="110"></canvas></div>
-<div class="chart"><canvas id="bar" height="70"></canvas></div>
+<div class="chart" id="line-wrap"><canvas id="line" height="110"></canvas></div>
+<div class="chart" id="bar-wrap"><canvas id="bar" height="70"></canvas></div>
 
 <table>
   <thead><tr><th>기준월</th><th>지수</th><th>전월비</th><th>방향</th></tr></thead>
@@ -66,74 +68,129 @@
 const UP="#e5484d", DOWN="#3b82f6";
 let raw=null, line=null, bar=null;
 
-Chart.defaults.color="#8b929e";
-Chart.defaults.font.size=11;
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), 10000);
 
-fetch("./data/kor_cli.json?v="+Date.now())
-  .then(r=>r.json()).then(d=>{ raw=d; init(); })
-  .catch(()=>document.getElementById("updated").textContent="데이터를 아직 불러올 수 없습니다. 첫 실행이 끝났는지 확인하세요.");
+fetch("./data/kor_cli.json?v=" + Date.now(), { signal: ctrl.signal, cache: "no-store" })
+  .then(r => {
+    clearTimeout(timer);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  })
+  .then(d => {
+    raw = d;
+    init();
+  })
+  .catch(err => {
+    clearTimeout(timer);
+    const reason = err.name === "AbortError" ? "응답 시간 초과" : err.message;
+    document.getElementById("updated").textContent =
+      "데이터를 불러올 수 없습니다 (" + reason + "). 경로 또는 네트워크 상태를 확인하세요.";
+  });
 
 function init(){
-  const L=raw.latest;
-  const cls = L.change>0 ? "up" : (L.change<0 ? "down" : "");
+  const L = raw.latest;
+  const cls = L.change > 0 ? "up" : (L.change < 0 ? "down" : "");
   document.getElementById("updated").textContent =
     "최종 갱신 " + raw.updated_at.replace("T"," ").slice(0,16) + " KST · 출처 " + raw.source;
   document.getElementById("c-period").textContent = L.period;
   document.getElementById("c-value").textContent = L.value.toFixed(2);
-  const chg=document.getElementById("c-chg");
-  chg.textContent=(L.change>0?"+":"")+L.change.toFixed(2)+"p"; chg.className="val "+cls;
-  const st=document.getElementById("c-state");
-  st.textContent=L.state+" "+L.icon; st.className="val "+cls;
+  const chg = document.getElementById("c-chg");
+  chg.textContent = (L.change > 0 ? "+" : "") + L.change.toFixed(2) + "p";
+  chg.className = "val " + cls;
+  const st = document.getElementById("c-state");
+  st.textContent = L.state + " " + L.icon;
+  st.className = "val " + cls;
 
-  document.querySelectorAll("button").forEach(b=>b.onclick=()=>{
-    document.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
-    b.classList.add("on"); draw(+b.dataset.n);
+  document.querySelectorAll("button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    draw(+b.dataset.n);
   });
   draw(60);
 }
 
 function draw(n){
-  const ks=Object.keys(raw.series), all=n>0?ks.slice(-n):ks;
-  const vals=all.map(k=>raw.series[k]);
-  const diffs=all.map((k,i)=> i===0?null:+(raw.series[k]-raw.series[all[i-1]]).toFixed(3));
+  const ks = Object.keys(raw.series), all = n > 0 ? ks.slice(-n) : ks;
+  const vals = all.map(k => raw.series[k]);
+  const diffs = all.map((k,i) => i === 0 ? null : +(raw.series[k] - raw.series[all[i-1]]).toFixed(3));
 
-  if(line) line.destroy();
-  line=new Chart(document.getElementById("line"),{
-    type:"line",
-    data:{labels:all,datasets:[{
-      data:vals,borderWidth:2,pointRadius:0,tension:.15,
-      segment:{borderColor:c=>c.p1.parsed.y>=c.p0.parsed.y?UP:DOWN}
-    }]},
-    options:{plugins:{legend:{display:false},tooltip:{callbacks:{
-        label:c=>"CLI "+c.parsed.y.toFixed(2)}}},
-      scales:{x:{grid:{display:false},ticks:{maxTicksLimit:10}},
-              y:{grid:{color:"#23262e"},
-                 afterBuildTicks:a=>{if(!a.ticks.some(t=>t.value===100))a.ticks.push({value:100});}}},
-      interaction:{mode:"index",intersect:false}},
-    plugins:[{id:"base",afterDraw(ch){
-      const y=ch.scales.y.getPixelForValue(100),x=ch.chartArea;
-      const g=ch.ctx;g.save();g.setLineDash([4,4]);g.strokeStyle="#5c6370";
-      g.beginPath();g.moveTo(x.left,y);g.lineTo(x.right,y);g.stroke();g.restore();}}]
-  });
-
-  if(bar) bar.destroy();
-  bar=new Chart(document.getElementById("bar"),{
-    type:"bar",
-    data:{labels:all,datasets:[{data:diffs,
-      backgroundColor:diffs.map(v=>v>=0?UP:DOWN)}]},
-    options:{plugins:{legend:{display:false},title:{display:true,text:"전월비 변화 (p)",align:"start"}},
-      scales:{x:{grid:{display:false},ticks:{maxTicksLimit:10}},y:{grid:{color:"#23262e"}}}}
-  });
-
-  const rows=ks.slice(-13).reverse();
-  document.getElementById("tbody").innerHTML=rows.slice(0,12).map((k,i)=>{
-    const v=raw.series[k], p=raw.series[rows[i+1]];
-    if(p===undefined) return "";
-    const d=v-p, c=d>0?"up":(d<0?"down":"");
+  const rows = ks.slice(-13).reverse();
+  document.getElementById("tbody").innerHTML = rows.slice(0,12).map((k,i) => {
+    const v = raw.series[k], p = raw.series[rows[i+1]];
+    if (p === undefined) return "";
+    const d = v - p, c = d > 0 ? "up" : (d < 0 ? "down" : "");
     return `<tr><td>${k}</td><td>${v.toFixed(2)}</td>
-      <td class="${c}">${d>0?"+":""}${d.toFixed(2)}</td>
-      <td class="${c}">${d>0?"상승":(d<0?"하락":"보합")}</td></tr>`;
+      <td class="${c}">${d > 0 ? "+" : ""}${d.toFixed(2)}</td>
+      <td class="${c}">${d > 0 ? "상승" : (d < 0 ? "하락" : "보합")}</td></tr>`;
   }).join("");
+
+  if (typeof Chart === "undefined") {
+    document.getElementById("line-wrap").innerHTML =
+      '<div class="chart-msg">차트 라이브러리를 불러오지 못했습니다. 외부 브라우저로 열어주세요.</div>';
+    document.getElementById("bar-wrap").style.display = "none";
+    return;
+  }
+
+  Chart.defaults.color = "#8b929e";
+  Chart.defaults.font.size = 11;
+
+  if (line) line.destroy();
+  line = new Chart(document.getElementById("line"), {
+    type: "line",
+    data: {
+      labels: all,
+      datasets: [{
+        data: vals,
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: .15,
+        segment: { borderColor: c => c.p1.parsed.y >= c.p0.parsed.y ? UP : DOWN }
+      }]
+    },
+    options: {
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => "CLI " + c.parsed.y.toFixed(2) } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+        y: {
+          grid: { color: "#23262e" },
+          afterBuildTicks: a => { if (!a.ticks.some(t => t.value === 100)) a.ticks.push({ value: 100 }); }
+        }
+      },
+      interaction: { mode: "index", intersect: false }
+    },
+    plugins: [{
+      id: "base",
+      afterDraw(ch) {
+        const y = ch.scales.y.getPixelForValue(100), x = ch.chartArea;
+        const g = ch.ctx;
+        g.save();
+        g.setLineDash([4,4]);
+        g.strokeStyle = "#5c6370";
+        g.beginPath();
+        g.moveTo(x.left, y);
+        g.lineTo(x.right, y);
+        g.stroke();
+        g.restore();
+      }
+    }]
+  });
+
+  if (bar) bar.destroy();
+  bar = new Chart(document.getElementById("bar"), {
+    type: "bar",
+    data: {
+      labels: all,
+      datasets: [{ data: diffs, backgroundColor: diffs.map(v => v >= 0 ? UP : DOWN) }]
+    },
+    options: {
+      plugins: { legend: { display: false }, title: { display: true, text: "전월비 변화 (p)", align: "start" } },
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } }, y: { grid: { color: "#23262e" } } }
+    }
+  });
 }
 </script>
 </body>
