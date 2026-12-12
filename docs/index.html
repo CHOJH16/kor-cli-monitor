@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>한국 경기선행지수 (OECD CLI)</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
-        onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';"></script>
+<script src="./js/chart.umd.min.js"></script>
 <style>
   :root{--up:#e5484d;--down:#3b82f6;--bg:#0f1115;--card:#181b22;--tx:#e8eaed;--mut:#8b929e;}
   *{box-sizing:border-box}
@@ -127,7 +126,7 @@ function draw(n){
 
   if (typeof Chart === "undefined") {
     document.getElementById("line-wrap").innerHTML =
-      '<div class="chart-msg">차트 라이브러리를 불러오지 못했습니다. 외부 브라우저로 열어주세요.</div>';
+      '<div class="chart-msg">차트 라이브러리 파일(docs/js/chart.umd.min.js)을 준비 중입니다. Actions 실행 후 새로고침하세요.</div>';
     document.getElementById("bar-wrap").style.display = "none";
     return;
   }
