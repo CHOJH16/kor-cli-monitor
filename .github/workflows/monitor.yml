@@ -53,9 +53,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p .keepalive
+          mkdir -p .keepalive docs/js
+          if [ ! -f docs/js/chart.umd.min.js ]; then
+            curl -fsSL "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" -o docs/js/chart.umd.min.js
+          fi
           date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive/heartbeat.txt
-          git add docs/data/kor_cli.json .keepalive/heartbeat.txt
+          git add docs/data/kor_cli.json docs/js/chart.umd.min.js .keepalive/heartbeat.txt
           if git diff --staged --quiet; then
             echo "변경 사항 없음"
           else
